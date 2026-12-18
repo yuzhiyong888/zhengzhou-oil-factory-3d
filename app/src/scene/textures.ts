@@ -879,9 +879,10 @@ export function createWeatheredConcretePBR(baseHex = '#9aa1aa', repeatX = 2, rep
 }
 
 /**
- * High-detail alpha-cutout sycamore / plane-tree leaf cluster bough texture!
+ * High-detail alpha-cutout sycamore / plane-tree leaf cluster bough texture
+ * with realistic olive-green and Zhengzhou autumn golden-olive tonal variants!
  */
-export function createFoliageCanopyTexture(): THREE.CanvasTexture {
+export function createFoliageCanopyTexture(variant: 'deep' | 'olive' | 'golden' = 'olive'): THREE.CanvasTexture {
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -889,28 +890,25 @@ export function createFoliageCanopyTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, size, size);
 
-  ctx.strokeStyle = '#3e2d20';
+  ctx.strokeStyle = '#382a1e';
   ctx.lineWidth = 5;
-  for (let b = 0; b < 6; b++) {
-    const angle = (b / 6) * Math.PI * 2 + 0.3;
+  for (let b = 0; b < 7; b++) {
+    const angle = (b / 7) * Math.PI * 2 + 0.3;
     ctx.beginPath();
     ctx.moveTo(size / 2, size / 2);
-    ctx.lineTo(size / 2 + Math.cos(angle) * 165, size / 2 + Math.sin(angle) * 165);
+    ctx.lineTo(size / 2 + Math.cos(angle) * 175, size / 2 + Math.sin(angle) * 175);
     ctx.stroke();
   }
 
-  const leafPalette = [
-    '#2d5a30',
-    '#386c38',
-    '#477d40',
-    '#558b46',
-    '#67994c',
-    '#7c9440',
-    '#244827',
-  ];
+  const leafPalette =
+    variant === 'deep'
+      ? ['#1d3b22', '#264b29', '#315931', '#3d6637', '#2b4f2b', '#4b6c39', '#19311d']
+      : variant === 'golden'
+      ? ['#476130', '#5e7334', '#7b7c32', '#998233', '#b08636', '#697232', '#3a512a']
+      : ['#2b4c29', '#385c30', '#486b36', '#59763a', '#6c7d3b', '#3f6232', '#243f23'];
 
-  for (let i = 0; i < 360; i++) {
-    const rDist = Math.pow(hash(i * 11.3), 0.62) * 222;
+  for (let i = 0; i < 400; i++) {
+    const rDist = Math.pow(hash(i * 11.3), 0.6) * 228;
     const theta = hash(i * 27.1) * Math.PI * 2;
     const lx = size / 2 + Math.cos(theta) * rDist;
     const ly = size / 2 + Math.sin(theta) * rDist;
@@ -922,7 +920,7 @@ export function createFoliageCanopyTexture(): THREE.CanvasTexture {
     ctx.translate(lx, ly);
     ctx.rotate(rot);
     ctx.fillStyle = leafPalette[i % leafPalette.length];
-    ctx.strokeStyle = 'rgba(20, 38, 20, 0.45)';
+    ctx.strokeStyle = 'rgba(18, 30, 16, 0.42)';
     ctx.lineWidth = 1.2;
 
     ctx.beginPath();
@@ -944,8 +942,298 @@ export function createFoliageCanopyTexture(): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   return tex;
+}
+
+/**
+ * Drone-grade 1024px weathered asphalt PBR (aggregate mineral grit, tar seal cracks,
+ * subtle worn tire paths, and matching roughness map for grazing golden-hour sheen!).
+ */
+export function createPhotorealAsphaltPBR(repeatX = 3, repeatY = 14): PBRMapSet {
+  const size = 512;
+  const col = document.createElement('canvas');
+  col.width = size;
+  col.height = size;
+  const ctx = col.getContext('2d')!;
+
+  const bump = document.createElement('canvas');
+  bump.width = size;
+  bump.height = size;
+  const bctx = bump.getContext('2d')!;
+
+  const rough = document.createElement('canvas');
+  rough.width = size;
+  rough.height = size;
+  const rctx = rough.getContext('2d')!;
+
+  ctx.fillStyle = '#3c4048';
+  ctx.fillRect(0, 0, size, size);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, size, size);
+  rctx.fillStyle = '#c8c8c8';
+  rctx.fillRect(0, 0, size, size);
+
+  // Subtle worn dual-wheel tracks (slightly smoother & darker)
+  for (const tx of [size * 0.28, size * 0.72]) {
+    const g = ctx.createLinearGradient(tx - 58, 0, tx + 58, 0);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(0.5, 'rgba(22,24,28,0.22)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(tx - 58, 0, 116, size);
+
+    const rg = rctx.createLinearGradient(tx - 54, 0, tx + 54, 0);
+    rg.addColorStop(0, 'rgba(0,0,0,0)');
+    rg.addColorStop(0.5, 'rgba(70,70,70,0.45)');
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    rctx.fillStyle = rg;
+    rctx.fillRect(tx - 54, 0, 108, size);
+  }
+
+  // Fine mineral aggregate stone speckle (realistic drone-view grain)
+  for (let i = 0; i < 4200; i++) {
+    const x = hash(i * 13.17) * size;
+    const y = hash(i * 29.73) * size;
+    const r = 0.8 + hash(i * 7.11) * 1.9;
+    const v = Math.floor(42 + hash(i * 41.3) * 58);
+    ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+    ctx.fillRect(x, y, r, r);
+
+    const bv = Math.floor(90 + hash(i * 53.1) * 110);
+    bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bctx.fillRect(x, y, r, r);
+  }
+
+  // Subtle weathered asphalt repair patches & hairline tar cracks
+  for (let p = 0; p < 5; p++) {
+    const px = hash(p * 19.3) * size;
+    const py = hash(p * 37.1) * size;
+    const pw = 40 + hash(p * 11.7) * 90;
+    const ph = 30 + hash(p * 23.9) * 80;
+    ctx.fillStyle = p % 2 === 0 ? 'rgba(30,33,38,0.24)' : 'rgba(84,88,96,0.16)';
+    ctx.fillRect(px, py, pw, ph);
+    rctx.fillStyle = p % 2 === 0 ? 'rgba(130,130,130,0.35)' : 'rgba(225,225,225,0.35)';
+    rctx.fillRect(px, py, pw, ph);
+  }
+
+  ctx.strokeStyle = 'rgba(20,22,26,0.55)';
+  ctx.lineWidth = 1.6;
+  bctx.strokeStyle = '#282828';
+  bctx.lineWidth = 1.8;
+  for (let k = 0; k < 6; k++) {
+    let cx = hash(k * 17.3) * size;
+    let cy = hash(k * 43.1) * size;
+    ctx.beginPath();
+    bctx.beginPath();
+    ctx.moveTo(cx, cy);
+    bctx.moveTo(cx, cy);
+    for (let s = 0; s < 7; s++) {
+      cx += (hash(k * 100 + s * 13) - 0.5) * 42;
+      cy += (hash(k * 100 + s * 29) - 0.3) * 38;
+      ctx.lineTo(cx, cy);
+      bctx.lineTo(cx, cy);
+    }
+    ctx.stroke();
+    bctx.stroke();
+  }
+
+  const map = makeTex(col, repeatX, repeatY, true);
+  const bumpMap = makeTex(bump, repeatX, repeatY, false);
+  const roughnessMap = makeTex(rough, repeatX, repeatY, false);
+  map.anisotropy = 16;
+  bumpMap.anisotropy = 16;
+  roughnessMap.anisotropy = 16;
+  return { map, bumpMap, roughnessMap };
+}
+
+/**
+ * Weathered industrial bluestone & concrete courtyard paving tile PBR for the Oil Factory yard!
+ */
+export function createCourtyardStonePBR(repeatX = 14, repeatY = 16): PBRMapSet {
+  const size = 512;
+  const col = document.createElement('canvas');
+  col.width = size;
+  col.height = size;
+  const ctx = col.getContext('2d')!;
+
+  const bump = document.createElement('canvas');
+  bump.width = size;
+  bump.height = size;
+  const bctx = bump.getContext('2d')!;
+
+  const rough = document.createElement('canvas');
+  rough.width = size;
+  rough.height = size;
+  const rctx = rough.getContext('2d')!;
+
+  ctx.fillStyle = '#47494e';
+  ctx.fillRect(0, 0, size, size);
+  bctx.fillStyle = '#282828';
+  bctx.fillRect(0, 0, size, size);
+  rctx.fillStyle = '#dcdcdc';
+  rctx.fillRect(0, 0, size, size);
+
+  const rows = 8;
+  const cols = 4;
+  const rh = size / rows;
+  const cw = size / cols;
+  for (let r = 0; r < rows; r++) {
+    const off = (r % 2) * (cw * 0.5);
+    for (let c = -1; c <= cols; c++) {
+      const rnd = hash(r * 41 + c * 23);
+      const base = Math.floor(68 + rnd * 24);
+      const warm = Math.floor((rnd - 0.5) * 10);
+      ctx.fillStyle = `rgb(${base + warm},${base + 2},${base + 6})`;
+      ctx.fillRect(c * cw + off + 2, r * rh + 2, cw - 4, rh - 4);
+
+      const bv = Math.floor(155 + rnd * 65);
+      bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bctx.fillRect(c * cw + off + 2, r * rh + 2, cw - 4, rh - 4);
+
+      const rv = Math.floor(170 + rnd * 65);
+      rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rctx.fillRect(c * cw + off + 2, r * rh + 2, cw - 4, rh - 4);
+    }
+  }
+  // Subtle surface weathering & dust mottling
+  for (let i = 0; i < 600; i++) {
+    const x = hash(i * 19.1) * size;
+    const y = hash(i * 31.7) * size;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(32,30,28,0.12)' : 'rgba(138,128,116,0.08)';
+    ctx.fillRect(x, y, 4 + hash(i * 7.3) * 16, 4 + hash(i * 13.9) * 16);
+  }
+
+  const map = makeTex(col, repeatX, repeatY, true);
+  const bumpMap = makeTex(bump, repeatX, repeatY, false);
+  const roughnessMap = makeTex(rough, repeatX, repeatY, false);
+  map.anisotropy = 16;
+  bumpMap.anisotropy = 16;
+  roughnessMap.anisotropy = 16;
+  return { map, bumpMap, roughnessMap };
+}
+
+/**
+ * 6-lane urban elevated expressway asphalt deck texture (京广快速路) with crisp double-yellow
+ * median, dashed white lane markings, solid shoulders & tire-track wear!
+ */
+export function createExpresswayDeckPBR(): PBRMapSet {
+  const w = 512;
+  const h = 512;
+  const col = document.createElement('canvas');
+  col.width = w;
+  col.height = h;
+  const ctx = col.getContext('2d')!;
+
+  const bump = document.createElement('canvas');
+  bump.width = w;
+  bump.height = h;
+  const bctx = bump.getContext('2d')!;
+
+  ctx.fillStyle = '#383d45';
+  ctx.fillRect(0, 0, w, h);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, w, h);
+
+  // Subtle mineral asphalt grain + worn tire paths per lane
+  for (let i = 0; i < 2600; i++) {
+    const x = hash(i * 11.3) * w;
+    const y = hash(i * 23.7) * h;
+    const v = Math.floor(44 + hash(i * 37.9) * 38);
+    ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+    ctx.fillRect(x, y, 2, 2);
+    const bv = Math.floor(96 + hash(i * 47.1) * 90);
+    bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bctx.fillRect(x, y, 2, 2);
+  }
+  const laneCenters = [w * 0.14, w * 0.28, w * 0.42, w * 0.58, w * 0.72, w * 0.86];
+  for (const lx of laneCenters) {
+    ctx.fillStyle = 'rgba(20,22,26,0.18)';
+    ctx.fillRect(lx - 18, 0, 36, h);
+  }
+  // Solid white outer shoulders
+  ctx.fillStyle = '#d6d9de';
+  ctx.fillRect(24, 0, 7, h);
+  ctx.fillRect(w - 31, 0, 7, h);
+  // Double yellow median lines
+  ctx.fillStyle = '#e5a935';
+  ctx.fillRect(w * 0.5 - 9, 0, 6, h);
+  ctx.fillRect(w * 0.5 + 3, 0, 6, h);
+  // Dashed white lane dividers (2 per direction)
+  ctx.fillStyle = '#d8dce2';
+  for (const dx of [w * 0.21, w * 0.35, w * 0.65, w * 0.79]) {
+    for (let y = 16; y < h; y += 96) {
+      ctx.fillRect(dx - 3, y, 6, 46);
+    }
+  }
+
+  const map = makeTex(col, 1, 14, true);
+  const bumpMap = makeTex(bump, 1, 14, false);
+  map.anisotropy = 16;
+  bumpMap.anisotropy = 16;
+  return { map, bumpMap };
+}
+
+/**
+ * Sprawling outer Zhengzhou city-block & road-grid context texture so high aerial views
+ * never float on an empty grey floor!
+ */
+export function createCityGridContextPBR(): PBRMapSet {
+  const size = 512;
+  const col = document.createElement('canvas');
+  col.width = size;
+  col.height = size;
+  const ctx = col.getContext('2d')!;
+
+  const bump = document.createElement('canvas');
+  bump.width = size;
+  bump.height = size;
+  const bctx = bump.getContext('2d')!;
+
+  ctx.fillStyle = '#4a4d52';
+  ctx.fillRect(0, 0, size, size);
+  bctx.fillStyle = '#808080';
+  bctx.fillRect(0, 0, size, size);
+
+  // Urban block courtyard subdivisions + tree-lined greenbelt strips + arterial asphalt roads
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const bx = c * 128 + 14;
+      const by = r * 128 + 14;
+      const shade = Math.floor(68 + hash(r * 19 + c * 31) * 20);
+      ctx.fillStyle = `rgb(${shade + 4},${shade + 2},${shade})`;
+      ctx.fillRect(bx, by, 100, 100);
+      // Courtyard greenery patch
+      ctx.fillStyle = 'rgba(46, 72, 42, 0.45)';
+      ctx.fillRect(bx + 10, by + 10, 36, 26);
+      ctx.fillRect(bx + 54, by + 62, 34, 24);
+      // Sidewalk curb border
+      ctx.strokeStyle = 'rgba(150, 152, 156, 0.45)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(bx, by, 100, 100);
+      bctx.fillStyle = '#a4a4a4';
+      bctx.fillRect(bx, by, 100, 100);
+    }
+  }
+  // Darker urban roads between blocks + subtle lane dashes
+  ctx.fillStyle = '#33373e';
+  for (let i = 0; i <= 512; i += 128) {
+    ctx.fillRect(i - 10, 0, 20, 512);
+    ctx.fillRect(0, i - 10, 512, 20);
+  }
+  ctx.fillStyle = 'rgba(215, 215, 210, 0.45)';
+  for (let i = 0; i < 512; i += 128) {
+    for (let d = 12; d < 512; d += 32) {
+      ctx.fillRect(i - 1, d, 2, 14);
+      ctx.fillRect(d, i - 1, 14, 2);
+    }
+  }
+
+  const map = makeTex(col, 6, 6, true);
+  const bumpMap = makeTex(bump, 6, 6, false);
+  map.anisotropy = 16;
+  bumpMap.anisotropy = 16;
+  return { map, bumpMap };
 }
 
 /**

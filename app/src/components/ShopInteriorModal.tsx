@@ -39,15 +39,51 @@ function getStoreItems(store: StoreNode): {
   keeperQuote: string;
   items: ShopItem[];
 } {
+  if (store.id === 'S02') {
+    return {
+      keeperTitle: '香皂记忆馆策展讲解员 · 宋馆长（模拟访谈角色）',
+      keeperQuote:
+        '这里完整保留了 1952 年老厂青绿铸铁香皂轧机与“中州牌 / 福乐尔”档案，可体验原厂香皂文化与联名伴手礼。',
+      items: [
+        { name: '「三块皂半部郑州史」官方联名礼盒（光阴/山茶/青穹）', price: 68, tag: '官方爆款' },
+        { name: '中州牌猫形浮雕复古香皂 & 福乐尔复刻装', price: 52, tag: '1952原厂记忆' },
+        { name: '油化厂老粮票档案 & 工业明信片套组', price: 28, tag: '馆藏纪念' },
+      ],
+    };
+  }
+  if (store.id === 'S06') {
+    return {
+      keeperTitle: '穹庐艺术中心策展顾问 · 苏老师（模拟访谈角色）',
+      keeperQuote:
+        '头顶就是前苏联设计师康斯坦宁设计的 18 米无柱红砖拱顶，正在展出《见郑 Painting Zhengzhou》蓝染与工业影像展。',
+      items: [
+        { name: '《见郑 Painting Zhengzhou》特展画册 + 蓝染书签', price: 56, tag: '穹庐特展' },
+        { name: '18m无柱红砖拱顶“会呼吸的建筑史”托特包', price: 45, tag: '看展周边' },
+        { name: '穹庐夜场小剧场 / 蓝染导览体验券', price: 68, tag: '夜场加开' },
+      ],
+    };
+  }
+  if (store.id === 'S10') {
+    return {
+      keeperTitle: '双子罐 · 布兰兔空间主理人 · 陆店长（模拟访谈角色）',
+      keeperQuote:
+        '这座 70 年历史的双子锈铁储皂罐现已活化为 1F 茶礼文创与 2F 工业风餐厅，欢迎打卡“天荒地老 / 你烧我燎”。',
+      items: [
+        { name: '布兰兔双子罐限定复古茶礼罐（天荒地老款）', price: 78, tag: '双子罐必带' },
+        { name: '双子罐 2F 工业风 Brunch 早午餐双人餐', price: 118, tag: '网红打卡' },
+        { name: '「天荒地老 / 你烧我燎」双子罐浮雕冰箱贴', price: 39, tag: '官方文创' },
+      ],
+    };
+  }
   if (store.category === '文创手作') {
     return {
-      keeperTitle: '非遗/文创主理人 · 林店长（模拟访谈角色）',
+      keeperTitle: '油化厂创意工坊主理人 · 林店长（模拟访谈角色）',
       keeperQuote:
-        '体验前请比较活动时长和返场窗口。时间紧时可以选择即取伴手礼。',
+        '凭主街排队分流券可直接抵扣工坊手工制皂与板蓝根扎染体验，30 分钟刚好衔接热门餐馆叫号返场！',
       items: [
-        { name: '中州·光阴手工香皂礼盒（联名款）', price: 58, tag: '销冠伴手礼' },
+        { name: '「三块皂半部郑州史」手工压模制皂 DIY 体验', price: 68, tag: '工坊招牌DIY' },
         { name: '30分钟古法板蓝根扎染方巾体验', price: 72, tag: '等位消磨首选' },
-        { name: '1952大烟囱&五谷筒仓金属冰箱贴', price: 36, tag: '原创设计' },
+        { name: '1952大烟囱 & 双子罐金属冰箱贴礼盒', price: 38, tag: '原创伴手礼' },
       ],
     };
   }
@@ -283,14 +319,171 @@ export const ShopInteriorModal: React.FC<ShopInteriorModalProps> = ({
     npcGroup.add(npcHead);
     scene.add(npcGroup);
 
-    // ==================== CATEGORY-SPECIFIC 3D INTERIOR PROPS ====================
+    // ==================== LANDMARK-SPECIFIC 3D INTERIOR EXHIBITS & 1952 HERITAGE MACHINERY ====================
     const interiorBoxes: { cx: number; cz: number; hw: number; hd: number }[] = [
       // Main service counter
       { cx: 0, cz: -2.9, hw: 2.5, hd: 0.7 },
     ];
 
-    if (store.category === '文创手作') {
-      // Wooden display shelves on left & right + colorful中州肥皂 gift boxes + indigo tie-dye banners + DIY table!
+    if (store.id === 'S06') {
+      // S06 穹庐艺术中心: 18m Clear-Span Exposed Red-Brick Barrel-Vault Ceiling + Orange Steel Tie-Rods + Indigo Tie-Dye《见郑》Exhibit!
+      const vaultGeo = new THREE.CylinderGeometry(5.8, 5.8, 10.6, 28, 1, true, 0, Math.PI);
+      vaultGeo.rotateZ(Math.PI / 2);
+      vaultGeo.rotateX(Math.PI / 2);
+      const vaultCeiling = new THREE.Mesh(
+        vaultGeo,
+        new THREE.MeshStandardMaterial({ map: brickPBR.map, side: THREE.BackSide, roughness: 0.86 })
+      );
+      vaultCeiling.position.set(0, 2.8, 0.2);
+      scene.add(vaultCeiling);
+
+      const orangeTieMat = new THREE.MeshStandardMaterial({ color: '#ea580c', metalness: 0.65, roughness: 0.35 });
+      for (const tz of [-3.2, -0.8, 1.6, 3.6]) {
+        const tieRod = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 11.2, 8), orangeTieMat);
+        tieRod.rotation.z = Math.PI / 2;
+        tieRod.position.set(0, 4.65, tz);
+        scene.add(tieRod);
+      }
+      // Hanging indigo tie-dye cloths &《见郑》white exhibition banners
+      const indigoMat = new THREE.MeshStandardMaterial({ color: '#1e40af', side: THREE.DoubleSide, roughness: 0.85 });
+      const bannerTex = createSignTexture('见郑 · PAINTING ZHENGZHOU', {
+        width: 512,
+        height: 160,
+        bg: '#f8fafc',
+        border: '#1e3a8a',
+        color: '#0f172a',
+        fontSize: 34,
+        subtext: '康斯坦宁 1952 无柱红砖拱顶艺术展',
+      });
+      const bannerMat = new THREE.MeshStandardMaterial({ map: bannerTex, side: THREE.DoubleSide, roughness: 0.75 });
+      for (const ix of [-3.8, -1.9, 1.9, 3.8]) {
+        const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 2.9), indigoMat);
+        cloth.position.set(ix, 3.3, -1.6 + Math.abs(ix) * 0.45);
+        scene.add(cloth);
+      }
+      const centerBanner = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.25), bannerMat);
+      centerBanner.position.set(0, 3.8, -0.8);
+      scene.add(centerBanner);
+      // Wooden gallery viewing bench
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.48, 0.75), lightWoodMat);
+      bench.position.set(-2.4, 0.24, 1.2);
+      bench.castShadow = true;
+      scene.add(bench);
+      interiorBoxes.push({ cx: -2.4, cz: 1.2, hw: 1.35, hd: 0.45 });
+    } else if (store.id === 'S02') {
+      // S02 香皂记忆馆: Authentic 1952 Teal-Green Cast-Iron Soap-Milling Roller Machine + Ochre Hopper + Cream Extruder + "三块皂" Vitrine!
+      const ped = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.45, 2.0), darkWoodMat);
+      ped.position.set(-2.8, 0.22, 0.2);
+      ped.castShadow = true;
+      scene.add(ped);
+      interiorBoxes.push({ cx: -2.8, cz: 0.2, hw: 1.75, hd: 1.05 });
+
+      const tealIronMat = new THREE.MeshStandardMaterial({ color: '#0f766e', metalness: 0.68, roughness: 0.42 });
+      const ochreHopperMat = new THREE.MeshStandardMaterial({ color: '#b45309', metalness: 0.55, roughness: 0.52 });
+      const creamExtruderMat = new THREE.MeshStandardMaterial({ color: '#e5d4a1', metalness: 0.42, roughness: 0.48 });
+
+      // Cast-iron side A-frames + twin heavy steel milling rollers + gear flywheel
+      for (const fx of [-3.65, -2.15]) {
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.35, 1.25), tealIronMat);
+        frame.position.set(fx, 1.12, 0.2);
+        frame.castShadow = true;
+        scene.add(frame);
+      }
+      for (const [ry, rz] of [[1.15, 0.0], [1.42, 0.45]]) {
+        const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 1.45, 18), steelMat);
+        roller.rotation.z = Math.PI / 2;
+        roller.position.set(-2.9, ry, rz);
+        roller.castShadow = true;
+        scene.add(roller);
+      }
+      const gearWheel = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.07, 8, 20), tealIronMat);
+      gearWheel.rotation.y = Math.PI / 2;
+      gearWheel.position.set(-1.95, 1.18, 0.2);
+      scene.add(gearWheel);
+      // Weathered ochre funnel hopper mounted above milling rollers
+      const hopper = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.34, 0.95, 4), ochreHopperMat);
+      hopper.rotation.y = Math.PI / 4;
+      hopper.position.set(-2.9, 2.25, 0.2);
+      hopper.castShadow = true;
+      scene.add(hopper);
+      // Cream-yellow vintage soap bar extruder beside rollers
+      const extruder = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 1.2, 14), creamExtruderMat);
+      extruder.rotation.z = Math.PI / 2;
+      extruder.position.set(-3.1, 0.92, 1.05);
+      scene.add(extruder);
+
+      // Right-side "三块皂半部郑州史" illuminated glass museum vitrine
+      const vitBase = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 3.6), darkWoodMat);
+      vitBase.position.set(4.1, 0.5, 0.1);
+      scene.add(vitBase);
+      interiorBoxes.push({ cx: 4.1, cz: 0.1, hw: 0.65, hd: 1.9 });
+      const soapSpecs: [string, number][] = [
+        ['#d97706', -1.0], // 中州·光阴皂
+        ['#dc2626', 0.1],  // 胡辣·山茶皂
+        ['#059669', 1.2],  // 荆芥·青穹皂
+      ];
+      for (const [hex, sz] of soapSpecs) {
+        const soapBar = new THREE.Mesh(
+          new THREE.BoxGeometry(0.32, 0.18, 0.48),
+          new THREE.MeshStandardMaterial({ color: hex, roughness: 0.42 })
+        );
+        soapBar.position.set(4.1, 1.12, sz);
+        scene.add(soapBar);
+      }
+      const vitGlass = new THREE.Mesh(
+        new THREE.BoxGeometry(1.06, 0.95, 3.55),
+        new THREE.MeshStandardMaterial({ color: '#bae6fd', transparent: true, opacity: 0.24, roughness: 0.1 })
+      );
+      vitGlass.position.set(4.1, 1.48, 0.1);
+      scene.add(vitGlass);
+    } else if (store.id === 'S10') {
+      // S10 双子锈铁储皂罐 · 布兰兔空间: Curved Rusted Drum Ribs + Golden Tea Tin Tower + Mini Blan Bunny Sculpture!
+      const rustMat = new THREE.MeshStandardMaterial({ color: '#7c3f26', roughness: 0.58, metalness: 0.55 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.28, metalness: 0.85 });
+      for (const rx of [-4.6, 4.6]) {
+        const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 5.2, 12), rustMat);
+        rib.position.set(rx, 2.6, -2.0);
+        scene.add(rib);
+      }
+      // Mini stylized orange-and-teal Blan Bunny centerpiece inside café
+      const bunPed = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.75, 0.55, 16), darkWoodMat);
+      bunPed.position.set(-2.8, 0.28, 0.5);
+      scene.add(bunPed);
+      interiorBoxes.push({ cx: -2.8, cz: 0.5, hw: 0.82, hd: 0.82 });
+      const bunBody = new THREE.Mesh(
+        new THREE.SphereGeometry(0.42, 14, 12),
+        new THREE.MeshStandardMaterial({ color: '#0e7490', roughness: 0.35 })
+      );
+      bunBody.position.set(-2.8, 0.98, 0.5);
+      scene.add(bunBody);
+      const bunHead = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 14, 12),
+        new THREE.MeshStandardMaterial({ color: '#ea580c', roughness: 0.35 })
+      );
+      bunHead.position.set(-2.8, 1.56, 0.5);
+      scene.add(bunHead);
+      for (const ex of [-0.14, 0.14]) {
+        const ear = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.07, 0.38, 6, 8),
+          new THREE.MeshStandardMaterial({ color: '#ea580c', roughness: 0.35 })
+        );
+        ear.position.set(-2.8 + ex, 2.1, 0.5);
+        scene.add(ear);
+      }
+      // Golden tea-tin display rack on right
+      const teaRack = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.6, 3.2), darkWoodMat);
+      teaRack.position.set(4.5, 1.3, 0.0);
+      scene.add(teaRack);
+      interiorBoxes.push({ cx: 4.5, cz: 0.0, hw: 0.55, hd: 1.7 });
+      for (let t = 0; t < 3; t++) {
+        for (let k = 0; k < 4; k++) {
+          const tin = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.28, 12), goldMat);
+          tin.position.set(4.2, 0.72 + t * 0.75, -1.1 + k * 0.72);
+          scene.add(tin);
+        }
+      }
+    } else if (store.category === '文创手作') {
+      // 油化厂创意工坊: Soap-Molding Brass Press + "三块皂" Curing Racks + Indigo Tie-Dye Banners + DIY Workbench!
       for (const sx of [-4.7, 4.7]) {
         const shelfFrame = new THREE.Mesh(new THREE.BoxGeometry(0.9, 3.2, 4.6), darkWoodMat);
         shelfFrame.position.set(sx, 1.6, -0.4);
@@ -298,14 +491,14 @@ export const ShopInteriorModal: React.FC<ShopInteriorModalProps> = ({
         scene.add(shelfFrame);
         interiorBoxes.push({ cx: sx, cz: -0.4, hw: 0.6, hd: 2.4 });
 
-        const boxColors = ['#ef4444', '#38bdf8', '#eab308', '#10b981', '#f97316'];
+        const boxColors = ['#d97706', '#dc2626', '#059669', '#38bdf8', '#eab308'];
         for (let tier = 0; tier < 3; tier++) {
           for (let k = 0; k < 4; k++) {
             const gift = new THREE.Mesh(
-              new THREE.BoxGeometry(0.42, 0.36, 0.55),
+              new THREE.BoxGeometry(0.42, 0.34, 0.52),
               new THREE.MeshStandardMaterial({
                 color: boxColors[(tier + k) % boxColors.length],
-                roughness: 0.55,
+                roughness: 0.52,
               })
             );
             gift.position.set(
@@ -332,12 +525,34 @@ export const ShopInteriorModal: React.FC<ShopInteriorModalProps> = ({
         scene.add(cloth);
       }
 
-      // Central DIY Craft Workbench
+      // Central DIY Soap-Molding Workbench + 3D Brass Vintage Soap-Stamping Press + Handmade Soap Bars!
       const diyTable = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.82, 1.6), lightWoodMat);
       diyTable.position.set(-2.2, 0.41, 0.6);
       diyTable.castShadow = true;
       scene.add(diyTable);
       interiorBoxes.push({ cx: -2.2, cz: 0.6, hw: 1.45, hd: 0.85 });
+
+      const brassMat = new THREE.MeshStandardMaterial({ color: '#d4a017', metalness: 0.85, roughness: 0.26 });
+      const pressBase = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.14, 0.55), steelMat);
+      pressBase.position.set(-2.7, 0.89, 0.6);
+      scene.add(pressBase);
+      const pressArm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.72, 10), brassMat);
+      pressArm.position.set(-2.7, 1.28, 0.6);
+      scene.add(pressArm);
+      const pressWheel = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.035, 8, 16), brassMat);
+      pressWheel.rotation.x = Math.PI / 2;
+      pressWheel.position.set(-2.7, 1.62, 0.6);
+      scene.add(pressWheel);
+      // Freshly molded "光阴 / 山茶 / 青穹" handmade soap bars laid out on DIY tray
+      const traySoaps = ['#d97706', '#dc2626', '#059669', '#f59e0b'];
+      traySoaps.forEach((hex, idx) => {
+        const sb = new THREE.Mesh(
+          new THREE.BoxGeometry(0.22, 0.10, 0.30),
+          new THREE.MeshStandardMaterial({ color: hex, roughness: 0.42 })
+        );
+        sb.position.set(-1.9 + (idx % 2) * 0.36, 0.88, 0.38 + Math.floor(idx / 2) * 0.42);
+        scene.add(sb);
+      });
     } else if (store.category === '餐饮夜市') {
       // Red lanterns + wooden dining tables + stools + glowing grill hood!
       const lanternMat = new THREE.MeshStandardMaterial({
@@ -429,6 +644,92 @@ export const ShopInteriorModal: React.FC<ShopInteriorModalProps> = ({
     matCarpet.position.set(0, 0.02, 4.1);
     scene.add(matCarpet);
 
+    // ==================== SPAWN 4 ANIMATED FELLOW NPC SHOPPERS BROWSING INSIDE THE SHOP! ====================
+    interface ShopNpc {
+      root: THREE.Group;
+      waypoints: [number, number, number, number][]; // [x, z, lookX, lookZ]
+      wpIdx: number;
+      pauseTimer: number;
+      speed: number;
+      seed: number;
+    }
+    const shopperCoatColors = ['#c86a42', '#3b647d', '#5d7a5e', '#b58d58'];
+    const shopperSpecs: { pos: [number, number]; wps: [number, number, number, number][] }[] = [
+      {
+        pos: [-1.1, 2.2],
+        wps: [
+          [-1.0, 2.0, -2.6, 0.4],
+          [-0.8, -0.4, -2.6, 0.2],
+          [0.9, -1.2, 0.0, -3.2],
+          [-0.6, 2.8, 0.0, 4.1],
+        ],
+      },
+      {
+        pos: [2.4, -0.6],
+        wps: [
+          [2.4, -0.6, 4.4, -0.4],
+          [2.3, 1.4, 4.4, 1.2],
+          [1.4, -1.2, 0.0, -3.2],
+          [2.6, 2.6, 4.4, 2.0],
+        ],
+      },
+      {
+        pos: [-3.2, 2.6],
+        wps: [
+          [-3.2, 2.6, -4.6, 1.4],
+          [-0.9, 1.6, -2.6, 0.4],
+          [-1.5, -1.2, 0.0, -3.2],
+        ],
+      },
+      {
+        pos: [1.5, 3.2],
+        wps: [
+          [1.5, 3.2, 0.0, 0.0],
+          [2.2, 0.4, 4.4, 0.2],
+          [0.6, 2.1, -2.2, 0.6],
+        ],
+      },
+    ];
+    const shopNpcs: ShopNpc[] = shopperSpecs.map((sp, idx) => {
+      const grp = new THREE.Group();
+      const coatMat = new THREE.MeshStandardMaterial({ color: shopperCoatColors[idx % shopperCoatColors.length], roughness: 0.85 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: '#272c36', roughness: 0.9 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: '#f3cfb3', roughness: 0.68 });
+      for (const lx of [-0.11, 0.11]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.72, 8), pantsMat);
+        leg.position.set(lx, 0.36, 0);
+        leg.castShadow = true;
+        grp.add(leg);
+      }
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.17, 0.68, 10), coatMat);
+      body.position.y = 1.04;
+      body.castShadow = true;
+      grp.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), skinMat);
+      head.position.y = 1.54;
+      head.castShadow = true;
+      grp.add(head);
+      // Small paper shopping tote bag in hand on alternate shoppers!
+      if (idx % 2 === 0) {
+        const bag = new THREE.Mesh(
+          new THREE.BoxGeometry(0.22, 0.26, 0.10),
+          new THREE.MeshStandardMaterial({ color: '#e6c28b', roughness: 0.8 })
+        );
+        bag.position.set(0.26, 0.62, 0.06);
+        grp.add(bag);
+      }
+      grp.position.set(sp.pos[0], 0, sp.pos[1]);
+      scene.add(grp);
+      return {
+        root: grp,
+        waypoints: sp.wps,
+        wpIdx: idx % sp.wps.length,
+        pauseTimer: 1.5 + idx * 1.2,
+        speed: 1.15 + idx * 0.12,
+        seed: idx * 2.1,
+      };
+    });
+
     // ==================== SPAWN CONTROLLABLE BURGER MASCOT INSIDE THE SHOP! ====================
     const mascot = createBurgerMascot();
     mascot.root.position.set(0, 0, 2.2);
@@ -501,8 +802,84 @@ export const ShopInteriorModal: React.FC<ShopInteriorModalProps> = ({
 
       mascot.updateAnimation(elapsed, moving ? 1 : 0);
 
-      // Gentle NPC idle nod
+      // Gentle NPC storekeeper idle nod + collision-free fellow shoppers browsing exhibits & shelves!
       npcHead.position.y = 1.68 + Math.sin(elapsed * 2.2) * 0.02;
+      const resolveNpcPos = (px: number, pz: number, r = 0.42): [number, number] => {
+        let nx = THREE.MathUtils.clamp(px, -4.4, 4.4);
+        let nz = THREE.MathUtils.clamp(pz, -1.6, 4.1);
+        for (const b of interiorBoxes) {
+          const dx = nx - b.cx;
+          const dz = nz - b.cz;
+          const hw = b.hw + r;
+          const hd = b.hd + r;
+          if (Math.abs(dx) < hw && Math.abs(dz) < hd) {
+            const ox = hw - Math.abs(dx);
+            const oz = hd - Math.abs(dz);
+            if (ox < oz) nx += dx >= 0 ? ox : -ox;
+            else nz += dz >= 0 ? oz : -oz;
+          }
+        }
+        // Keep clear of player burger mascot too!
+        const dmX = nx - mascot.root.position.x;
+        const dmZ = nz - mascot.root.position.z;
+        const dm = Math.hypot(dmX, dmZ);
+        if (dm > 0.001 && dm < 0.85) {
+          nx += (dmX / dm) * (0.85 - dm);
+          nz += (dmZ / dm) * (0.85 - dm);
+        }
+        return [THREE.MathUtils.clamp(nx, -4.4, 4.4), THREE.MathUtils.clamp(nz, -1.6, 4.1)];
+      };
+
+      for (const npc of shopNpcs) {
+        const [wx, wz, lx, lz] = npc.waypoints[npc.wpIdx];
+        const dx = wx - npc.root.position.x;
+        const dz = wz - npc.root.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.20) {
+          const step = Math.min(dist, npc.speed * dt);
+          const [nx, nz] = resolveNpcPos(
+            npc.root.position.x + (dx / dist) * step,
+            npc.root.position.z + (dz / dist) * step
+          );
+          npc.root.position.x = nx;
+          npc.root.position.z = nz;
+          npc.root.position.y = Math.abs(Math.sin(elapsed * 6.5 + npc.seed)) * 0.04;
+          const wantYaw = Math.atan2(dx, dz);
+          let diff = wantYaw - npc.root.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          npc.root.rotation.y += diff * Math.min(1, dt * 6);
+        } else {
+          npc.root.position.y = 0;
+          const lookYaw = Math.atan2(lx - npc.root.position.x, lz - npc.root.position.z) + Math.sin(elapsed * 1.1 + npc.seed) * 0.35;
+          let diff = lookYaw - npc.root.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          npc.root.rotation.y += diff * Math.min(1, dt * 3.5);
+          npc.pauseTimer -= dt;
+          if (npc.pauseTimer <= 0) {
+            npc.wpIdx = (npc.wpIdx + 1) % npc.waypoints.length;
+            npc.pauseTimer = 3.2 + (npc.seed % 3) * 1.4;
+          }
+        }
+      }
+      // Personal-space separation between indoor NPC shoppers
+      for (let i = 0; i < shopNpcs.length; i++) {
+        for (let j = i + 1; j < shopNpcs.length; j++) {
+          const a = shopNpcs[i].root.position;
+          const b = shopNpcs[j].root.position;
+          const dx = a.x - b.x;
+          const dz = a.z - b.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 0.001 && d < 0.78) {
+            const p = (0.78 - d) * 0.5;
+            const [ax, az] = resolveNpcPos(a.x + (dx / d) * p, a.z + (dz / d) * p);
+            const [bx, bz] = resolveNpcPos(b.x - (dx / d) * p, b.z - (dz / d) * p);
+            a.x = ax; a.z = az;
+            b.x = bx; b.z = bz;
+          }
+        }
+      }
 
       controls.update();
       renderer.render(scene, camera);

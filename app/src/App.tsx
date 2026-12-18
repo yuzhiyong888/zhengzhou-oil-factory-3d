@@ -106,6 +106,23 @@ export function App() {
     labels: true,
     interventions: true,
   });
+  const [pureAerial, setPureAerial] = useState<boolean>(false);
+  const togglePureAerial = useCallback(() => {
+    setPureAerial((prev) => {
+      const next = !prev;
+      if (next) {
+        setLayers({ heatmap: false, crowd: true, labels: false, interventions: false });
+        setLeftOpen(false);
+        setRightOpen(false);
+        setSelectedStoreId(null);
+      } else {
+        setLayers({ heatmap: true, crowd: true, labels: true, interventions: true });
+        setLeftOpen(true);
+        setRightOpen(true);
+      }
+      return next;
+    });
+  }, []);
   const [cameraPresetReq, setCameraPresetReq] = useState<{
     preset: CameraPreset;
     seq: number;
@@ -497,9 +514,9 @@ export function App() {
           </button>
         </div>
 
-        {/* Right Camera Presets + Drone Cruise + Layer Controls + Info */}
-        <div className="pointer-events-auto flex items-center gap-1.5">
-          <div className="hidden items-center gap-0.5 rounded-lg border border-slate-700/70 bg-slate-900/85 p-1 backdrop-blur-md xl:flex">
+        {/* Right Camera Presets + Drone Cruise + Layer Controls + Pure Aerial + Info */}
+        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
+          <div className="flex items-center gap-0.5 rounded-lg border border-slate-700/70 bg-slate-900/85 p-1 backdrop-blur-md">
             {(
               [
                 ['overview', '全景'],
@@ -563,6 +580,19 @@ export function App() {
                 {label}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={togglePureAerial}
+              title="一键切换纯净实景航拍视角（隐藏热力、标签、飞线与侧栏，还原纯粹3D实景）"
+              className={`ml-0.5 flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold transition ${
+                pureAerial
+                  ? 'bg-emerald-500 text-slate-950 shadow'
+                  : 'text-emerald-300 hover:bg-emerald-500/20'
+              }`}
+            >
+              <Eye className="h-3 w-3" />
+              {pureAerial ? '退出纯净' : '纯净航拍'}
+            </button>
           </div>
 
           {customGlbUrl ? (
@@ -608,7 +638,7 @@ export function App() {
         <button
           type="button"
           onClick={() => setLeftOpen(true)}
-          className="pointer-events-auto absolute left-3 top-24 z-20 flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950/90 px-2.5 py-2 text-xs font-semibold text-orange-300 shadow-lg backdrop-blur-md hover:border-orange-400"
+          className="pointer-events-auto absolute left-3 top-28 z-20 flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950/90 px-2.5 py-2 text-xs font-semibold text-orange-300 shadow-lg backdrop-blur-md hover:border-orange-400"
         >
           <ChevronRight className="h-4 w-4" />
           推演与检索
@@ -986,7 +1016,7 @@ export function App() {
         <button
           type="button"
           onClick={() => setRightOpen(true)}
-          className="pointer-events-auto absolute right-3 top-20 z-20 flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950/90 px-2.5 py-2 text-xs font-semibold text-emerald-300 shadow-lg backdrop-blur-md hover:border-emerald-400"
+          className="pointer-events-auto absolute right-3 top-28 z-20 flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950/90 px-2.5 py-2 text-xs font-semibold text-emerald-300 shadow-lg backdrop-blur-md hover:border-emerald-400"
         >
           <ChevronLeft className="h-4 w-4" />
           指标与AI

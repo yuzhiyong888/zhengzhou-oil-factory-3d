@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
@@ -134,22 +135,22 @@ const LIGHTING_KEYFRAMES: LightingKeyframe[] = [
     exposure: 1.08,
   },
   {
-    // 17:00 Golden Hour — warm amber sunlight casting iconic long chimney & silo shadows!
+    // 17:00 Golden Hour — crisp amber architectural sunlight casting long chimney, silo & roof-eave shadows!
     hour: 17,
-    skyTop: new THREE.Color('#2b528c'),
-    skyHorizon: new THREE.Color('#f0a268'),
-    sunGlow: new THREE.Color('#ffbe6b'),
-    fog: new THREE.Color('#c98f6d'),
-    fogDensity: 0.0026,
-    sunPos: new THREE.Vector3(-76, 26, 46),
-    sunColor: new THREE.Color('#ffb259'),
-    sunInt: 2.35,
-    hemiSky: new THREE.Color('#fed7aa'),
-    hemiGround: new THREE.Color('#6b483b'),
-    hemiInt: 0.92,
-    nightFactor: 0.28,
-    bloomStrength: 0.22,
-    exposure: 1.08,
+    skyTop: new THREE.Color('#244a88'),
+    skyHorizon: new THREE.Color('#f0a064'),
+    sunGlow: new THREE.Color('#ffc775'),
+    fog: new THREE.Color('#c99474'),
+    fogDensity: 0.0016,
+    sunPos: new THREE.Vector3(-82, 34, 52),
+    sunColor: new THREE.Color('#ffbe6e'),
+    sunInt: 2.75,
+    hemiSky: new THREE.Color('#fde4c8'),
+    hemiGround: new THREE.Color('#523a32'),
+    hemiInt: 0.78,
+    nightFactor: 0.25,
+    bloomStrength: 0.16,
+    exposure: 1.07,
   },
   {
     // 18:30 Blue Hour Dusk — pink-violet horizon, crisp red-brick detail + freshly lit neons!
@@ -247,11 +248,13 @@ const CAMERA_PRESETS: Record<
   silos: { pos: [-16, 9.5, 20], target: [26, 8.8, 14] },
   // Side-by-side framing of BOTH "天荒地老" & "你烧我燎" rusted tanks + golden crown + 47m Chimney behind!
   tanks: { pos: [-7, 10.5, 19], target: [3, 7.2, -3] },
-  // Looking north down the East tree-lined avenue under "华夏" pipe gantry toward 47m Chimney
-  chimney: { pos: [13.5, 13, 14], target: [16, 15, -33] },
+  // Looking north-east framing the FULL Blender 47m Red-Brick Chimney (crown to base) + 1952 Sky-Blue Boiler Hall!
+  chimney: { pos: [4.5, 16.5, 13.5], target: [26.0, 19.5, -36.5] },
   // Framing the 150m terracotta-end long hall + 荒荒岛 coffee alley + prayer flags
   west_alley: { pos: [-48, 22, 30], target: [-22, 4.5, 4] },
 };
+
+type AgentState = 'strolling' | 'browsing' | 'entering_shop' | 'inside_shop' | 'exiting_shop' | 'returning';
 
 interface CrowdAgent {
   edgeIdx: number;
@@ -260,6 +263,20 @@ interface CrowdAgent {
   dir: 1 | -1;
   laneOffset: number;
   isColdStream: boolean;
+  // Real shopping / browsing / shop-entry behavioral state
+  state: AgentState;
+  x: number;
+  z: number;
+  yaw: number;
+  targetX: number;
+  targetZ: number;
+  lookX: number;
+  lookZ: number;
+  targetStoreId: string | null;
+  stateTimer: number;
+  cooldown: number;
+  seed: number;
+  heightScale: number;
 }
 
 export const OilFactoryScene: React.FC<OilFactorySceneProps> = ({
@@ -466,18 +483,75 @@ export const OilFactoryScene: React.FC<OilFactorySceneProps> = ({
     renderer.toneMappingExposure = 1.08;
     container.appendChild(renderer.domElement);
 
-    // Subtle PBR Environment Reflection (IBL) for realistic metallic tanks, sky-blue vault & glass!
+    // Outdoor Sky-Dome PBR Environment Reflection (IBL) for realistic reflective glass, rusted tanks, copper & corrugated roofs!
     const pmrem = new THREE.PMREMGenerator(renderer);
-    const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    const envScene = new THREE.Scene();
+    const envDome = new THREE.Mesh(
+      new THREE.SphereGeometry(50, 32, 20),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        vertexShader: `
+          varying vec3 vDir;
+          void main() {
+            vDir = normalize(position);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vDir;
+          void main() {
+            float y = vDir.y;
+            vec3 sky = mix(vec3(0.95, 0.68, 0.48), vec3(0.24, 0.48, 0.82), pow(clamp(y, 0.0, 1.0), 0.52));
+            vec3 ground = mix(vec3(0.32, 0.26, 0.23), vec3(0.14, 0.13, 0.14), clamp(-y * 2.0, 0.0, 1.0));
+            vec3 col = y >= 0.0 ? sky : ground;
+            vec3 sunDir = normalize(vec3(-0.75, 0.34, 0.48));
+            float sd = max(dot(vDir, sunDir), 0.0);
+            col += vec3(1.6, 1.1, 0.65) * pow(sd, 18.0);
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `,
+      })
+    );
+    envScene.add(envDome);
+    const envRT = pmrem.fromScene(envScene, 0.02);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.42;
+    scene.environmentIntensity = 0.72;
+    envDome.geometry.dispose();
+    (envDome.material as THREE.Material).dispose();
 
-    // Cinematic Post-Processing (RenderPass + Selective High-Threshold UnrealBloomPass + OutputPass)
+    // Cinematic Post-Processing (RenderPass + Real-Time GTAO Ambient Occlusion + High-Threshold Bloom + ACES OutputPass)
     const composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
-    const bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.22, 0.52, 0.92);
+
+    const gtaoPass = new GTAOPass(scene, camera, width, height);
+    gtaoPass.output = GTAOPass.OUTPUT.Default;
+    gtaoPass.blendIntensity = 0.58;
+    gtaoPass.updateGtaoMaterial({
+      radius: 2.1,
+      distanceExponent: 1.55,
+      thickness: 2.4,
+      scale: 1.0,
+      samples: 12,
+      distanceFallOff: 1.0,
+    });
+    gtaoPass.updatePdMaterial({
+      lumaPhi: 10,
+      depthPhi: 2,
+      normalPhi: 3,
+      radius: 6,
+      rings: 2,
+      samples: 12,
+    });
+    composer.addPass(gtaoPass);
+
+    const bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.16, 0.48, 0.94);
     composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
+    const smaaPass = new SMAAPass(
+      Math.round(width * renderer.getPixelRatio()),
+      Math.round(height * renderer.getPixelRatio())
+    );
+    composer.addPass(smaaPass);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -518,13 +592,46 @@ export const OilFactoryScene: React.FC<OilFactorySceneProps> = ({
         uniform vec3 uSunColor;
         uniform vec3 uSunDir;
         varying vec3 vWorldPos;
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+            mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 4; i++) {
+            v += a * vnoise(p);
+            p = p * 2.04 + vec2(1.7, 9.2);
+            a *= 0.5;
+          }
+          return v;
+        }
         void main() {
           vec3 dir = normalize(vWorldPos);
           float h = clamp(dir.y, 0.0, 1.0);
-          vec3 col = mix(uHorizonColor, uTopColor, pow(h, 0.58));
+          vec3 col = mix(uHorizonColor, uTopColor, pow(h, 0.54));
           float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-          col += uSunColor * pow(sunDot, 22.0) * 0.45;
-          col += uSunColor * pow(sunDot, 220.0) * 0.75;
+          col += uSunColor * pow(sunDot, 22.0) * 0.42;
+          col += uSunColor * pow(sunDot, 220.0) * 0.72;
+          // Soft aerial cirrus/cumulus cloud strata with warm sun-rim scattering
+          if (dir.y > 0.03) {
+            vec2 uv = dir.xz / (dir.y + 0.24) * 1.45;
+            float n = fbm(uv + vec2(0.8, -0.4));
+            float cloud = smoothstep(0.47, 0.78, n) * smoothstep(0.03, 0.22, dir.y) * (1.0 - smoothstep(0.75, 0.98, dir.y));
+            vec3 cloudCol = mix(uHorizonColor * 1.12, uSunColor * 1.18, pow(sunDot, 3.0) * 0.75 + 0.15);
+            col = mix(col, cloudCol, cloud * 0.46);
+          }
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -536,18 +643,18 @@ export const OilFactoryScene: React.FC<OilFactorySceneProps> = ({
     const hemiLight = new THREE.HemisphereLight('#fed7aa', '#6b483b', 0.92);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight('#ffb259', 2.35);
-    sunLight.position.set(-76, 26, 46);
+    const sunLight = new THREE.DirectionalLight('#ffba66', 2.55);
+    sunLight.position.set(-82, 34, 52);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(2048, 2048);
-    sunLight.shadow.camera.near = 10;
-    sunLight.shadow.camera.far = 260;
-    sunLight.shadow.camera.left = -82;
-    sunLight.shadow.camera.right = 82;
-    sunLight.shadow.camera.top = 82;
-    sunLight.shadow.camera.bottom = -82;
-    sunLight.shadow.bias = -0.0005;
-    sunLight.shadow.normalBias = 0.04;
+    sunLight.shadow.mapSize.set(4096, 4096);
+    sunLight.shadow.camera.near = 15;
+    sunLight.shadow.camera.far = 240;
+    sunLight.shadow.camera.left = -68;
+    sunLight.shadow.camera.right = 68;
+    sunLight.shadow.camera.top = 68;
+    sunLight.shadow.camera.bottom = -68;
+    sunLight.shadow.bias = -0.00025;
+    sunLight.shadow.normalBias = 0.022;
     scene.add(sunLight);
 
     // Subtle cool rim fill light so shadowed red-brick walls always show rich detail
@@ -1073,21 +1180,27 @@ export const OilFactoryScene: React.FC<OilFactorySceneProps> = ({
       return [cx, cz];
     };
 
-    // ==================== ANIMATED 3D PEDESTRIAN FIGURES (260 VISITORS) ====================
+    // ==================== ANIMATED 3D PEDESTRIAN FIGURES (260 REALISTIC ARCHITECTURAL-SCALE VISITORS) ====================
     const CROWD_COUNT = 260;
-    const torsoGeo = new THREE.CylinderGeometry(0.16, 0.22, 0.78, 7);
-    torsoGeo.translate(0, 0.42, 0);
-    const headGeo = new THREE.SphereGeometry(0.14, 8, 8);
-    headGeo.translate(0, 0.98, 0);
-    const crowdGeo = mergeGeometries([torsoGeo, headGeo]) ?? torsoGeo;
+    const legLGeo = new THREE.CylinderGeometry(0.065, 0.055, 0.68, 6);
+    legLGeo.translate(-0.085, 0.34, 0);
+    const legRGeo = new THREE.CylinderGeometry(0.065, 0.055, 0.68, 6);
+    legRGeo.translate(0.085, 0.34, 0);
+    const torsoGeo = new THREE.CylinderGeometry(0.18, 0.15, 0.64, 8);
+    torsoGeo.translate(0, 0.96, 0);
+    const headGeo = new THREE.SphereGeometry(0.125, 8, 8);
+    headGeo.translate(0, 1.42, 0);
+    const crowdGeo = mergeGeometries([legLGeo, legRGeo, torsoGeo, headGeo]) ?? torsoGeo;
     const crowdMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
-      roughness: 0.75,
-      emissive: new THREE.Color('#222222'),
-      emissiveIntensity: 0.35,
+      roughness: 0.90,
+      metalness: 0.02,
+      emissive: new THREE.Color('#141414'),
+      emissiveIntensity: 0.05,
     });
     const crowdMesh = new THREE.InstancedMesh(crowdGeo, crowdMat, CROWD_COUNT);
     crowdMesh.castShadow = true;
+    crowdMesh.receiveShadow = true;
     scene.add(crowdMesh);
 
     const hotEdgeIndices: number[] = [];
@@ -1097,27 +1210,176 @@ export const OilFactoryScene: React.FC<OilFactorySceneProps> = ({
       else hotEdgeIndices.push(idx);
     });
 
+    // Collision-checked line-of-sight helper so visitors NEVER cut diagonally through buildings, tanks, stalls, or walls!
+    const isPointBlocked = (px: number, pz: number, r = 0.42): boolean => {
+      for (const b of world.obstacleBoxes) {
+        if (Math.abs(px - b.cx) < b.hw + r && Math.abs(pz - b.cz) < b.hd + r) return true;
+      }
+      if (interventionsGroup.visible && tanksPopup.visible) {
+        if (Math.abs(px - tanksPopupBox.cx) < tanksPopupBox.hw + r && Math.abs(pz - tanksPopupBox.cz) < tanksPopupBox.hd + r) {
+          return true;
+        }
+      }
+      if (interventionsGroup.visible && northPopup.visible) {
+        if (Math.abs(px - northPopupBox.cx) < northPopupBox.hw + r && Math.abs(pz - northPopupBox.cz) < northPopupBox.hd + r) {
+          return true;
+        }
+      }
+      for (const c of world.obstacleCircles) {
+        if (Math.hypot(px - c.cx, pz - c.cz) < c.r + r) return true;
+      }
+      return false;
+    };
+
+    const hasClearPath = (x0: number, z0: number, x1: number, z1: number): boolean => {
+      const steps = 6;
+      for (let s = 1; s < steps; s++) {
+        const u = s / steps;
+        if (isPointBlocked(x0 + (x1 - x0) * u, z0 + (z1 - z0) * u, 0.36)) return false;
+      }
+      return true;
+    };
+
+    // 100% Collision-Verified Doorway Aprons (doorFront = strictly OUTSIDE building face; inside = straight 1.1m across doorway!)
+    // Open-air destinations stand strictly in verified obstacle-free aprons (NEVER inside walls, tanks, or raised decks!)
+    const SHOP_DOORWAYS: Record<
+      string,
+      { doorFront: [number, number]; inside: [number, number]; openAir?: boolean; spreadX?: number; spreadZ?: number }
+    > = {
+      S01: { doorFront: [-2.0, 36.2], inside: [-2.0, 36.6], openAir: true, spreadX: 3.2, spreadZ: 0.5 }, // 郑州打卡墙前坪
+      S02: { doorFront: [18.5, 30.0], inside: [19.8, 30.0] },                                            // 香皂记忆馆西门外→入内
+      S03: { doorFront: [8.8, -34.0], inside: [8.4, -34.0], openAir: true, spreadX: 0.6, spreadZ: 2.2 }, // 朱雀夜市东口逛吃
+      S04: { doorFront: [-3.0, -19.8], inside: [-3.0, -21.2] },                                          // 白塔民谣酒馆南门
+      S05: { doorFront: [17.8, 14.0], inside: [18.1, 14.0], openAir: true, spreadX: 0.4, spreadZ: 4.2 }, // 五谷筒仓栈道台阶前
+      S06: { doorFront: [17.8, -9.0], inside: [19.2, -9.0] },                                            // 穹庐艺术中心西拱门
+      S07: { doorFront: [-27.6, 13.0], inside: [-29.0, 13.0] },                                          // 荒荒岛咖啡巷东门
+      S08: { doorFront: [-21.8, 11.0], inside: [-20.5, 11.0] },                                          // 长厂房文创仓西门
+      S09: { doorFront: [-29.2, -13.2], inside: [-30.6, -13.2] },                                        // 非遗手作工坊东门
+      S10: { doorFront: [2.8, 6.2], inside: [2.8, 5.8], openAir: true, spreadX: 2.6, spreadZ: 0.6 },     // 双子罐布兰兔前坪
+      S11: { doorFront: [-19.2, -28.8], inside: [-19.2, -30.2] },                                        // 北区旧物仓(大白鹅)南门
+      S12: { doorFront: [-28.2, 33.5], inside: [-29.6, 33.5] },                                          // 旧铁轨旅拍馆东门
+    };
+
+    // Street-level market carts, viral storefronts & photo-spot browsing magnets (100% obstacle-free standing spots!)
+    const BROWSE_SPOTS: { x: number; z: number; lookX: number; lookZ: number }[] = [
+      { x: -6.4, z: 15.8, lookX: -8.35, lookZ: 16.0 },  // Candy star 潮玩社门前
+      { x: -6.8, z: 5.8, lookX: -8.6, lookZ: 5.8 },     // 欢竹间门前
+      { x: -26.8, z: 12.0, lookX: -28.6, lookZ: 12.0 }, // 晃晃咖啡门前
+      { x: -22.8, z: 15.0, lookX: -21.2, lookZ: 15.0 }, // 岁可 / 玖月花店门前
+      { x: 2.8, z: 5.6, lookX: 2.75, lookZ: 2.05 },     // 布兰兔雕塑打卡
+      { x: -2.0, z: 6.2, lookX: -2.1, lookZ: 2.4 },     // 我在郑州很想你红心
+      { x: -4.4, z: 24.5, lookX: -6.4, lookZ: 24.5 },   // 中庭条纹市集推车
+      { x: -4.2, z: 20.2, lookX: -6.2, lookZ: 20.2 },   // 中庭条纹市集推车2
+      { x: 3.9, z: 24.8, lookX: 5.8, lookZ: 24.8 },     // 东侧市集推车
+      { x: 9.8, z: 28.0, lookX: 7.4, lookZ: 28.0 },     // 巨型彩绘留声机打卡
+      { x: -10.2, z: 38.6, lookX: -10.2, lookZ: 41.0 }, // 网红诗墙柱打卡
+    ];
+
     const agents: CrowdAgent[] = Array.from({ length: CROWD_COUNT }, (_, i) => {
       const isColdStream = i >= 165;
       const pool = isColdStream ? coldEdgeIndices : hotEdgeIndices;
-      // Strictly sidewalk-flank lateral offsets (±1.15m .. ±1.79m) leaving wide central walking lane clear & zero wall clipping!
+      const edgeIdx = pool[i % pool.length];
+      const edge = STREET_EDGES[edgeIdx];
+      const a = wpMap[edge.from].pos;
+      const b = wpMap[edge.to].pos;
+      const t = (i * 0.137) % 1;
       const sideSign = i % 2 === 0 ? 1 : -1;
-      const laneMag = 1.15 + ((i * 17) % 5) * 0.16;
+      const laneMag = 0.75 + ((i * 17) % 5) * 0.22;
+      const segDx = b[0] - a[0];
+      const segDz = b[2] - a[2];
+      const segLen = Math.max(0.01, Math.hypot(segDx, segDz));
+      const [sx, sz] = resolveStreetCollision(
+        THREE.MathUtils.lerp(a[0], b[0], t) + (-segDz / segLen) * sideSign * laneMag,
+        THREE.MathUtils.lerp(a[2], b[2], t) + (segDx / segLen) * sideSign * laneMag,
+        0.38
+      );
+
+      // Pre-seed ~35% of crowd browsing stalls or mingling in verified obstacle-free shop aprons on Frame 0!
+      let state: AgentState = 'strolling';
+      let x = sx;
+      let z = sz;
+      let targetX = sx;
+      let targetZ = sz;
+      let lookX = sx;
+      let lookZ = sz;
+      let targetStoreId: string | null = null;
+      let stateTimer = 0;
+
+      if (i % 5 === 1) {
+        const spot = BROWSE_SPOTS[i % BROWSE_SPOTS.length];
+        const [bx, bz] = resolveStreetCollision(
+          spot.x + Math.sin(i * 3.7) * 0.65,
+          spot.z + Math.cos(i * 5.1) * 0.65,
+          0.38
+        );
+        state = 'browsing';
+        x = bx;
+        z = bz;
+        targetX = bx;
+        targetZ = bz;
+        lookX = spot.lookX;
+        lookZ = spot.lookZ;
+        stateTimer = 2.0 + (i % 6) * 1.1;
+      } else if (i % 5 === 2) {
+        const storeIds = Object.keys(SHOP_DOORWAYS);
+        const sid = storeIds[i % storeIds.length];
+        const dw = SHOP_DOORWAYS[sid];
+        targetStoreId = sid;
+        if (dw.openAir) {
+          const [ox, oz] = resolveStreetCollision(
+            dw.inside[0] + Math.sin(i * 2.3) * (dw.spreadX ?? 1.0),
+            dw.inside[1] + Math.cos(i * 4.1) * (dw.spreadZ ?? 1.0),
+            0.38
+          );
+          state = 'inside_shop';
+          x = ox;
+          z = oz;
+          targetX = ox;
+          targetZ = oz;
+          lookX = STORE_MAP[sid].position[0];
+          lookZ = STORE_MAP[sid].position[2];
+          stateTimer = 3.0 + (i % 7) * 1.4;
+        } else {
+          // Spawn right outside the real shop doorway stepping in!
+          state = 'entering_shop';
+          x = dw.doorFront[0];
+          z = dw.doorFront[1];
+          targetX = dw.inside[0];
+          targetZ = dw.inside[1];
+          lookX = dw.inside[0];
+          lookZ = dw.inside[1];
+        }
+      }
+
       return {
-        edgeIdx: pool[i % pool.length],
-        t: (i * 0.137) % 1,
-        speed: 0.10 + ((i * 19) % 10) * 0.013,
+        edgeIdx,
+        t,
+        speed: 0.085 + ((i * 19) % 10) * 0.011,
         dir: i % 2 === 0 ? 1 : -1,
         laneOffset: sideSign * laneMag,
         isColdStream,
+        state,
+        x,
+        z,
+        yaw: Math.atan2(lookX - x || segDx, lookZ - z || segDz),
+        targetX,
+        targetZ,
+        lookX,
+        lookZ,
+        targetStoreId,
+        stateTimer,
+        cooldown: 2.0 + (i % 9) * 1.2,
+        seed: i * 1.618,
+        heightScale: 0.92 + ((i * 13) % 7) * 0.026,
       };
     });
 
     const dummy = new THREE.Object3D();
-    const colorHot = new THREE.Color('#fb923c');
-    const colorWarm = new THREE.Color('#fde047');
-    const colorColdFlow = new THREE.Color('#38bdf8');
-    const colorDiverted = new THREE.Color('#34d399');
+    // Grounded real-world visitor coat tones (subtle warm terracotta/camel on hot spine vs slate-denim/sage on diverted alleys)
+    const colorHot = new THREE.Color('#c86a42');
+    const colorWarm = new THREE.Color('#c9a87c');
+    const colorColdFlow = new THREE.Color('#5a7a94');
+    const colorDiverted = new THREE.Color('#548774');
 
     // ==================== RAYCASTING CLICK SELECTION ====================
     const raycaster = new THREE.Raycaster();
@@ -1388,7 +1650,7 @@ export const OilFactoryScene: React.FC<OilFactorySceneProps> = ({
 
       scene.environmentIntensity = THREE.MathUtils.lerp(
         scene.environmentIntensity,
-        0.58 - lit.nightFactor * 0.22,
+        0.84 - lit.nightFactor * 0.46,
         0.08
       );
       renderer.toneMappingExposure = THREE.MathUtils.lerp(
@@ -1398,22 +1660,23 @@ export const OilFactoryScene: React.FC<OilFactorySceneProps> = ({
       );
       bloomPass.strength = THREE.MathUtils.lerp(bloomPass.strength, lit.bloomStrength, 0.08);
 
-      // Night fixtures, red lanterns, chimney warm uplight wash & neon intensity
+      // Night fixtures, red lanterns, chimney warm uplight wash & neon intensity (restrained in daytime!)
       const nf = lit.nightFactor;
-      world.nightGlowGroup.visible = nf > 0.2;
-      world.redLanternMat.emissiveIntensity = 0.25 + nf * 1.5;
+      const duskRamp = Math.max(0, (nf - 0.24) / 0.76);
+      world.nightGlowGroup.visible = nf > 0.30;
+      world.redLanternMat.emissiveIntensity = 0.15 + duskRamp * 1.45;
       world.chimneyBeaconMat.color.setHex(Math.sin(elapsed * 4.5) > 0 ? 0xff3b30 : 0x7f1d1d);
       world.chimneyUplights.forEach((l) => {
-        l.intensity = nf * 42;
+        l.intensity = duskRamp * 46;
       });
       world.chimneyWashMats.forEach((m) => {
-        m.opacity = nf * 0.26;
+        m.opacity = duskRamp * 0.24;
       });
       world.streetLampLights.forEach((l) => {
-        l.intensity = nf * 24;
+        l.intensity = duskRamp * 28;
       });
       world.neonSignMats.forEach((m) => {
-        m.emissiveIntensity = 0.2 + nf * 1.15;
+        m.emissiveIntensity = 0.08 + Math.pow(nf, 1.45) * 1.18;
       });
 
       // 3) What-If 3D Intervention Props
@@ -1443,7 +1706,8 @@ export const OilFactoryScene: React.FC<OilFactorySceneProps> = ({
       tanksPopup.visible = showTanksPopup;
       northPopup.visible = showNorthPopup;
 
-      // 4) Per-Store Window Glow, Congestion Rings & Queue Bars
+      // 4) Per-Store Window Glow (dark reflective architectural glass in daytime -> warm tungsten glow at dusk/night!)
+      const winNightRamp = Math.pow(nf, 1.55);
       for (const sc of snap.stores) {
         const m = mode === 'baseline' ? sc.currentBaseline : sc.currentSimulated;
         const winMat = world.storeWindowMats[sc.store.id];
@@ -1451,9 +1715,9 @@ export const OilFactoryScene: React.FC<OilFactorySceneProps> = ({
           if (!m.isOpen) {
             winMat.emissiveIntensity = 0.02;
           } else if (sc.store.zone === 'cold') {
-            winMat.emissiveIntensity = (mode === 'simulated' ? 0.35 + nf * 1.1 : 0.15 + nf * 0.45);
+            winMat.emissiveIntensity = (mode === 'simulated' ? 0.08 + winNightRamp * 1.25 : 0.04 + winNightRamp * 0.55);
           } else {
-            winMat.emissiveIntensity = 0.22 + nf * 1.15;
+            winMat.emissiveIntensity = 0.08 + winNightRamp * 1.32;
           }
         }
 
@@ -1468,7 +1732,7 @@ export const OilFactoryScene: React.FC<OilFactorySceneProps> = ({
         const congRing = world.storeCongestionRings[sc.store.id];
         const qBar = world.storeQueueBars[sc.store.id];
         if (congRing && qBar) {
-          if (!isRoam && m.queueCount >= 8) {
+          if (!isRoam && (curLayers.heatmap || curLayers.labels) && m.queueCount >= 8) {
             const cMat = congRing.material as THREE.MeshBasicMaterial;
             cMat.color.setHex(m.status === 'overloaded' ? 0xef4444 : 0xf59e0b);
             const pulse = (elapsed * 1.4) % 1;
@@ -1489,9 +1753,9 @@ export const OilFactoryScene: React.FC<OilFactorySceneProps> = ({
         }
       }
 
-      // 5) Heatmap (tastefully restrained in daytime, vibrant glow at dusk/night)
+      // 5) Heatmap (subtle in crisp daytime so brick/asphalt stays photographic, glowing at night)
       heatPlane.visible = curLayers.heatmap;
-      (heatPlane.material as THREE.MeshBasicMaterial).opacity = 0.30 + nf * 0.32;
+      (heatPlane.material as THREE.MeshBasicMaterial).opacity = 0.16 + nf * 0.26;
       const heatSig = `${snap.hour}-${mode}-${activeParams.neonWayfinding}-${activeParams.crossCoupon}-${activeParams.popupAnchor}-${activeParams.nightExtension}`;
       if (heatSig !== lastHeatSig) {
         lastHeatSig = heatSig;
@@ -1504,7 +1768,10 @@ export const OilFactoryScene: React.FC<OilFactorySceneProps> = ({
         routeBeacon.position.copy(routeCurve.getPointAt((elapsed * 0.34) % 1));
       }
 
-      // 7) Crowd Particles
+      // Live flowing traffic on elevated 京广快速路 viaduct
+      world.updateTraffic(dt);
+
+      // 7) Realistic Shopping / Browsing / Shop-Entering Crowd AI (260 Visitors)
       crowdMesh.visible = curLayers.crowd;
       if (curLayers.crowd) {
         const coldActivation =
@@ -1523,15 +1790,45 @@ export const OilFactoryScene: React.FC<OilFactorySceneProps> = ({
               );
         const activeColdAgents = Math.round(95 * coldActivation);
         const hourVolumeScale =
-          snap.hour <= 12 ? 0.45 : snap.hour <= 16 ? 0.72 : snap.hour <= 21 ? 1.0 : 0.65;
+          snap.hour <= 12 ? 0.48 : snap.hour <= 16 ? 0.74 : snap.hour <= 21 ? 1.0 : 0.68;
         const activeTotal = Math.round(CROWD_COUNT * hourVolumeScale);
+
+        // Quick lookup of live store open status & entry rate so crowd genuinely flows into open / activated shops!
+        const liveMetricsById: Record<string, StoreHourlyMetrics> = {};
+        for (const sc of snap.stores) {
+          liveMetricsById[sc.store.id] = mode === 'baseline' ? sc.currentBaseline : sc.currentSimulated;
+        }
+
+        const steerToward = (ag: CrowdAgent, tx: number, tz: number, moveSpeed: number, collide = true) => {
+          const dx = tx - ag.x;
+          const dz = tz - ag.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 0.05) return 0;
+          const step = Math.min(dist, moveSpeed * dt);
+          let nx = ag.x + (dx / dist) * step;
+          let nz = ag.z + (dz / dist) * step;
+          if (collide) {
+            [nx, nz] = resolveStreetCollision(nx, nz, 0.36);
+          }
+          ag.x = nx;
+          ag.z = nz;
+          const wantYaw = Math.atan2(dx, dz);
+          let diff = wantYaw - ag.yaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          ag.yaw += diff * Math.min(1, dt * 8.0);
+          return Math.hypot(tx - ag.x, tz - ag.z);
+        };
+
+        // Pass 1: Update each visitor's shopping / browsing / doorway state with strict obstacle collision!
+        const agentScales = new Float32Array(CROWD_COUNT);
+        const agentWalking = new Uint8Array(CROWD_COUNT);
+        const agentColors: THREE.Color[] = new Array(CROWD_COUNT);
 
         for (let i = 0; i < CROWD_COUNT; i++) {
           const ag = agents[i];
           if (i >= activeTotal) {
-            dummy.scale.set(0, 0, 0);
-            dummy.updateMatrix();
-            crowdMesh.setMatrixAt(i, dummy.matrix);
+            agentScales[i] = 0;
             continue;
           }
 
@@ -1550,15 +1847,7 @@ export const OilFactoryScene: React.FC<OilFactorySceneProps> = ({
             edgeIndex = hotEdgeIndices[i % hotEdgeIndices.length];
             particleColor = snap.hour >= 18 ? colorHot : colorWarm;
           }
-
-          ag.t += dt * ag.speed * ag.dir;
-          if (ag.t > 1) {
-            ag.t = 1;
-            ag.dir = -1;
-          } else if (ag.t < 0) {
-            ag.t = 0;
-            ag.dir = 1;
-          }
+          agentColors[i] = particleColor;
 
           const edge = STREET_EDGES[edgeIndex];
           const a = wpMap[edge.from].pos;
@@ -1569,34 +1858,250 @@ export const OilFactoryScene: React.FC<OilFactorySceneProps> = ({
           const perpX = -segDz / segLen;
           const perpZ = segDx / segLen;
 
-          let px = THREE.MathUtils.lerp(a[0], b[0], ag.t) + perpX * ag.laneOffset;
-          let pz = THREE.MathUtils.lerp(a[2], b[2], ag.t) + perpZ * ag.laneOffset;
+          ag.cooldown = Math.max(0, ag.cooldown - dt);
+          let visScale = ag.heightScale;
+          let isWalking = true;
 
-          // Dynamic pedestrian yielding around Burger Mascot so characters NEVER walk through each other!
-          if (isRoam) {
-            const dxP = px - ps.pos.x;
-            const dzP = pz - ps.pos.z;
-            const distP = Math.hypot(dxP, dzP);
-            const avoidRadius = 2.75;
-            if (distP < avoidRadius) {
-              if (distP < 0.001) {
-                px += perpX * avoidRadius;
-                pz += perpZ * avoidRadius;
-              } else {
-                const push = avoidRadius - distP;
-                px += (dxP / distP) * push;
-                pz += (dzP / distP) * push;
+          if (ag.state === 'strolling') {
+            ag.t += dt * ag.speed * ag.dir;
+            if (ag.t > 1) {
+              ag.t = 1;
+              ag.dir = -1;
+            } else if (ag.t < 0) {
+              ag.t = 0;
+              ag.dir = 1;
+            }
+            const sway = Math.sin(elapsed * 0.75 + ag.seed) * 0.36;
+            const laneX = THREE.MathUtils.lerp(a[0], b[0], ag.t) + perpX * (ag.laneOffset + sway);
+            const laneZ = THREE.MathUtils.lerp(a[2], b[2], ag.t) + perpZ * (ag.laneOffset + sway);
+            // Only snap smoothly along unobstructed road; if somehow separated by a building, re-anchor cleanly on edge!
+            if (Math.hypot(laneX - ag.x, laneZ - ag.z) > 12) {
+              const [rx, rz] = resolveStreetCollision(laneX, laneZ, 0.38);
+              ag.x = rx;
+              ag.z = rz;
+            } else {
+              steerToward(ag, laneX, laneZ, 3.4, true);
+            }
+
+            // Decide to visit an OPEN store OR browse a stall — ONLY when line-of-sight is 100% obstacle-free!
+            if (ag.cooldown <= 0) {
+              let decided = false;
+              for (const st of STORES) {
+                const m = liveMetricsById[st.id];
+                const dw = SHOP_DOORWAYS[st.id];
+                if (!m || !m.isOpen || !dw) continue;
+                const dEnt = Math.hypot(ag.x - dw.doorFront[0], ag.z - dw.doorFront[1]);
+                if (dEnt < 7.2 && hasClearPath(ag.x, ag.z, dw.doorFront[0], dw.doorFront[1])) {
+                  const r = Math.abs(Math.sin(elapsed * 1.9 + ag.seed * 13.7));
+                  const enterChance = Math.min(0.68, 0.18 + m.entryRate * 1.6);
+                  if (r < enterChance) {
+                    ag.state = 'entering_shop';
+                    ag.targetStoreId = st.id;
+                    if (dw.openAir) {
+                      const [ox, oz] = resolveStreetCollision(
+                        dw.inside[0] + Math.sin(ag.seed * 7.1) * (dw.spreadX ?? 0.8),
+                        dw.inside[1] + Math.cos(ag.seed * 5.3) * (dw.spreadZ ?? 0.8),
+                        0.38
+                      );
+                      ag.targetX = ox;
+                      ag.targetZ = oz;
+                    } else {
+                      // Walk cleanly to doorFront OUTSIDE the building first!
+                      ag.targetX = dw.doorFront[0];
+                      ag.targetZ = dw.doorFront[1];
+                    }
+                    ag.lookX = st.position[0];
+                    ag.lookZ = st.position[2];
+                    ag.stateTimer = 0; // stage 0 = walking to doorFront, stage 1 = stepping across doorway!
+                    decided = true;
+                    break;
+                  }
+                }
               }
-              [px, pz] = resolveStreetCollision(px, pz, 0.35);
+              if (!decided) {
+                for (let bi = 0; bi < BROWSE_SPOTS.length; bi++) {
+                  const sp = BROWSE_SPOTS[bi];
+                  if (Math.hypot(ag.x - sp.x, ag.z - sp.z) < 6.0 && hasClearPath(ag.x, ag.z, sp.x, sp.z)) {
+                    const r = Math.abs(Math.sin(elapsed * 1.3 + ag.seed * 9.3 + bi));
+                    if (r < 0.42) {
+                      const [bx, bz] = resolveStreetCollision(
+                        sp.x + Math.sin(ag.seed * 4.7) * 0.65,
+                        sp.z + Math.cos(ag.seed * 6.1) * 0.65,
+                        0.38
+                      );
+                      ag.state = 'browsing';
+                      ag.targetX = bx;
+                      ag.targetZ = bz;
+                      ag.lookX = sp.lookX;
+                      ag.lookZ = sp.lookZ;
+                      ag.stateTimer = 3.5 + ((i * 7) % 5) * 1.1;
+                      decided = true;
+                      break;
+                    }
+                  }
+                }
+              }
+              if (!decided) ag.cooldown = 2.8 + (i % 4) * 0.7;
+            }
+          } else if (ag.state === 'browsing') {
+            const rem = steerToward(ag, ag.targetX, ag.targetZ, 2.25, true);
+            if (rem < 0.35) {
+              isWalking = false;
+              const lookYaw = Math.atan2(ag.lookX - ag.x, ag.lookZ - ag.z) + Math.sin(elapsed * 1.1 + ag.seed) * 0.35;
+              let diff = lookYaw - ag.yaw;
+              while (diff > Math.PI) diff -= Math.PI * 2;
+              while (diff < -Math.PI) diff += Math.PI * 2;
+              ag.yaw += diff * Math.min(1, dt * 4.5);
+
+              ag.stateTimer -= dt;
+              if (ag.stateTimer <= 0) {
+                ag.state = 'returning';
+                ag.cooldown = 7.5 + (i % 6) * 1.5;
+              }
+            }
+          } else if (ag.state === 'entering_shop') {
+            const dw = ag.targetStoreId ? SHOP_DOORWAYS[ag.targetStoreId] : null;
+            if (!dw) {
+              ag.state = 'returning';
+            } else if (dw.openAir) {
+              const rem = steerToward(ag, ag.targetX, ag.targetZ, 2.35, true);
+              if (rem < 0.35) {
+                ag.state = 'inside_shop';
+                ag.stateTimer = 5.5 + (i % 6) * 1.4;
+              }
+            } else if (ag.stateTimer < 0.5) {
+              // Stage 0: Walk cleanly OUTSIDE the building to doorFront with full collision!
+              const rem = steerToward(ag, dw.doorFront[0], dw.doorFront[1], 2.4, true);
+              if (rem < 0.38) {
+                ag.stateTimer = 1.0; // Ready to step straight through the doorway!
+              }
+            } else {
+              // Stage 1: Step straight 1.2m across the doorway threshold and fade cleanly inside!
+              const rem = steerToward(ag, dw.inside[0], dw.inside[1], 2.0, false);
+              const totalStep = Math.max(0.5, Math.hypot(dw.inside[0] - dw.doorFront[0], dw.inside[1] - dw.doorFront[1]));
+              visScale = ag.heightScale * THREE.MathUtils.clamp(rem / totalStep, 0, 1);
+              if (rem < 0.15) {
+                ag.state = 'inside_shop';
+                ag.stateTimer = 6.0 + (i % 8) * 1.5;
+                visScale = 0;
+              }
+            }
+          } else if (ag.state === 'inside_shop') {
+            const dw = ag.targetStoreId ? SHOP_DOORWAYS[ag.targetStoreId] : null;
+            isWalking = false;
+            if (dw && dw.openAir) {
+              const lookYaw = Math.atan2(ag.lookX - ag.x, ag.lookZ - ag.z) + Math.sin(elapsed * 0.9 + ag.seed) * 0.5;
+              let diff = lookYaw - ag.yaw;
+              while (diff > Math.PI) diff -= Math.PI * 2;
+              while (diff < -Math.PI) diff += Math.PI * 2;
+              ag.yaw += diff * Math.min(1, dt * 3.5);
+            } else {
+              visScale = 0;
+            }
+            ag.stateTimer -= dt;
+            if (ag.stateTimer <= 0) {
+              ag.state = 'exiting_shop';
+              if (dw) {
+                ag.targetX = dw.doorFront[0];
+                ag.targetZ = dw.doorFront[1];
+              }
+            }
+          } else if (ag.state === 'exiting_shop') {
+            const dw = ag.targetStoreId ? SHOP_DOORWAYS[ag.targetStoreId] : null;
+            if (!dw) {
+              ag.state = 'returning';
+            } else {
+              const rem = steerToward(ag, dw.doorFront[0], dw.doorFront[1], 2.1, !!dw.openAir);
+              if (!dw.openAir) {
+                const totalStep = Math.max(0.5, Math.hypot(dw.inside[0] - dw.doorFront[0], dw.inside[1] - dw.doorFront[1]));
+                visScale = ag.heightScale * THREE.MathUtils.clamp(1.0 - rem / totalStep, 0, 1);
+              }
+              if (rem < 0.25) {
+                ag.state = 'returning';
+                ag.targetStoreId = null;
+                ag.cooldown = 9.0 + (i % 7) * 1.6;
+              }
+            }
+          } else {
+            // 'returning': rejoin street segment strictly with full collision (never walk through a building corner!)
+            const laneX = THREE.MathUtils.lerp(a[0], b[0], ag.t) + perpX * ag.laneOffset;
+            const laneZ = THREE.MathUtils.lerp(a[2], b[2], ag.t) + perpZ * ag.laneOffset;
+            if (!hasClearPath(ag.x, ag.z, laneX, laneZ)) {
+              // Snap ag.t to nearest clear point on current road segment!
+              const proj = THREE.MathUtils.clamp(((ag.x - a[0]) * segDx + (ag.z - a[2]) * segDz) / (segLen * segLen), 0, 1);
+              ag.t = proj;
+              const rx = THREE.MathUtils.lerp(a[0], b[0], proj) + perpX * ag.laneOffset;
+              const rz = THREE.MathUtils.lerp(a[2], b[2], proj) + perpZ * ag.laneOffset;
+              const rem = steerToward(ag, rx, rz, 2.5, true);
+              if (rem < 0.7) ag.state = 'strolling';
+            } else {
+              const rem = steerToward(ag, laneX, laneZ, 2.6, true);
+              if (rem < 0.5) ag.state = 'strolling';
             }
           }
 
-          dummy.position.set(px, 0.14 + Math.abs(Math.sin(elapsed * 7 + i)) * 0.08, pz);
-          dummy.rotation.y = Math.atan2(segDx * ag.dir, segDz * ag.dir);
-          dummy.scale.set(1, 1, 1);
+          // Dynamic pedestrian yielding around Burger Mascot in street roam mode
+          if (isRoam && visScale > 0.1) {
+            const dxP = ag.x - ps.pos.x;
+            const dzP = ag.z - ps.pos.z;
+            const distP = Math.hypot(dxP, dzP);
+            const avoidRadius = 2.45;
+            if (distP < avoidRadius && distP > 0.001) {
+              const push = avoidRadius - distP;
+              const [rx, rz] = resolveStreetCollision(ag.x + (dxP / distP) * push, ag.z + (dzP / distP) * push, 0.36);
+              ag.x = rx;
+              ag.z = rz;
+            }
+          }
+
+          agentScales[i] = visScale;
+          agentWalking[i] = isWalking ? 1 : 0;
+        }
+
+        // Pass 2: Fast personal-space separation between visible pedestrians so people NEVER overlap/merge into each other!
+        const MIN_SEP = 0.68;
+        for (let i = 0; i < activeTotal; i++) {
+          if (agentScales[i] < 0.35) continue;
+          const ai = agents[i];
+          if (ai.state === 'entering_shop' && ai.stateTimer >= 0.5) continue;
+          for (let j = i + 1; j < activeTotal; j++) {
+            if (agentScales[j] < 0.35) continue;
+            const aj = agents[j];
+            const dx = ai.x - aj.x;
+            const dz = ai.z - aj.z;
+            const d2 = dx * dx + dz * dz;
+            if (d2 > 0.0001 && d2 < MIN_SEP * MIN_SEP) {
+              const d = Math.sqrt(d2);
+              const push = (MIN_SEP - d) * 0.38;
+              const nx = (dx / d) * push;
+              const nz = (dz / d) * push;
+              const [ix, iz] = resolveStreetCollision(ai.x + nx, ai.z + nz, 0.34);
+              const [jx, jz] = resolveStreetCollision(aj.x - nx, aj.z - nz, 0.34);
+              ai.x = ix;
+              ai.z = iz;
+              aj.x = jx;
+              aj.z = jz;
+            }
+          }
+        }
+
+        // Pass 3: Write final collision-free matrices to InstancedMesh
+        for (let i = 0; i < CROWD_COUNT; i++) {
+          const sc = agentScales[i];
+          if (sc <= 0.02) {
+            dummy.scale.set(0, 0, 0);
+            dummy.updateMatrix();
+            crowdMesh.setMatrixAt(i, dummy.matrix);
+            continue;
+          }
+          const ag = agents[i];
+          const strideBob = agentWalking[i] ? Math.abs(Math.sin(elapsed * 6.8 + ag.seed)) * 0.06 : 0;
+          dummy.position.set(ag.x, 0.14 + strideBob, ag.z);
+          dummy.rotation.y = ag.yaw;
+          dummy.scale.set(sc, sc, sc);
           dummy.updateMatrix();
           crowdMesh.setMatrixAt(i, dummy.matrix);
-          crowdMesh.setColorAt(i, particleColor);
+          crowdMesh.setColorAt(i, agentColors[i] ?? colorWarm);
         }
         crowdMesh.instanceMatrix.needsUpdate = true;
         if (crowdMesh.instanceColor) crowdMesh.instanceColor.needsUpdate = true;
@@ -1638,6 +2143,8 @@ export const OilFactoryScene: React.FC<OilFactorySceneProps> = ({
 
     return () => {
       cancelAnimationFrame(rafId);
+      gtaoPass.dispose();
+      smaaPass.dispose();
       window.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onRoamKeyDown);
       window.removeEventListener('keyup', onRoamKeyUp);
